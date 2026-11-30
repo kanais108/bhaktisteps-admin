@@ -41,6 +41,7 @@ class AppSidebar extends StatelessWidget {
         Icons.fact_check_rounded,
         const Color(0xFF0F766E),
       ),
+      _NavItem('Book Marathon', '/book-marathon', Icons.menu_book_rounded, const Color(0xFF98531E)),
       _NavItem(
         'Notifications',
         '/notifications',
