@@ -11,6 +11,7 @@ import '../features/notifications/presentation/notifications_page.dart';
 import '../features/users/presentation/users_page.dart';
 import '../features/content_pages/presentation/content_pages_page.dart';
 import '../features/programs/presentation/programs_page.dart';
+import '../features/book_marathon/presentation/book_marathon_page.dart';
 
 class AppRouter {
   static GoRouter createRouter() {
@@ -49,6 +50,10 @@ class AppRouter {
             GoRoute(
               path: '/events',
               builder: (context, state) => const EventsPage(),
+            ),
+            GoRoute(
+              path: '/book-marathon',
+              builder: (context, state) => const BookMarathonPage(),
             ),
             GoRoute(
               path: '/attendance',
