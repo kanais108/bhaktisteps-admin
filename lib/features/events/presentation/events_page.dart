@@ -105,16 +105,19 @@ class _EventsPageState extends State<EventsPage> {
         title: result['title']?.toString() ?? '',
         description: result['description']?.toString(),
         posterImageUrl: result['posterImageUrl']?.toString(),
+        featured: result['featured']==true,
+        meetingUrl: result['meetingUrl']?.toString(),
         eventMode: result['eventMode']?.toString(),
         locationName: result['locationName']?.toString(),
         startsAtIso: result['startsAt']?.toString() ?? '',
         endsAtIso: result['endsAt']?.toString() ?? '',
         attendanceMode: result['attendanceMode']?.toString(),
+        occurrences: (result['occurrences'] as List<Map<String,String>>?),
       );
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Event created successfully')),
+        SnackBar(content: Text(result['occurrences']==null?'Event created successfully':'Recurring occurrences created successfully')),
       );
       await loadEvents();
     } on DioException catch (e) {
@@ -145,6 +148,8 @@ class _EventsPageState extends State<EventsPage> {
         title: result['title']?.toString() ?? '',
         description: result['description']?.toString(),
         posterImageUrl: result['posterImageUrl']?.toString(),
+        featured: result['featured']==true,
+        meetingUrl: result['meetingUrl']?.toString(),
         eventMode: result['eventMode']?.toString(),
         locationName: result['locationName']?.toString(),
         startsAtIso: result['startsAt']?.toString() ?? '',
@@ -186,6 +191,23 @@ class _EventsPageState extends State<EventsPage> {
           ),
         ),
       );
+    }
+  }
+
+  Future<void> cancelSeries(String id)async{
+    final confirmed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('Cancel future occurrences?'),
+      content:const Text('All upcoming events in this recurring series will be deactivated. Past attendance records will be retained. Only a super administrator can do this.'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Keep')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Cancel future events'))],
+    ));
+    if(confirmed!=true||!mounted)return;
+    try{
+      await repo.cancelSeries(id);
+      if(!mounted)return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Future occurrences cancelled')));
+      await loadEvents();
+    }on DioException catch(e){
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(_extractError(e,fallback:'Unable to cancel series'))));
     }
   }
 
@@ -335,6 +357,9 @@ class _EventsPageState extends State<EventsPage> {
                                           event['attendanceMode']?.toString() ??
                                           '-',
                                     ),
+                                    if(event['featured']==true) const StatusChip(label:'Featured'),
+                                    if(event['seriesId']!=null) const StatusChip(label:'Recurring'),
+                                    if(event['registrationCount']!=null) StatusChip(label:"RSVPs: ${event['registrationCount']}"),
                                     StatusChip(
                                       label: isActive ? 'Active' : 'Inactive',
                                       color: isActive
@@ -353,6 +378,8 @@ class _EventsPageState extends State<EventsPage> {
                                 onPressed: () => editEvent(event),
                                 child: const Text('Edit'),
                               ),
+                              if (isActive&&event['seriesId']!=null)
+                                TextButton(onPressed:()=>cancelSeries(event['seriesId'].toString()),child:const Text('Cancel series')),
                               if (isActive)
                                 TextButton(
                                   onPressed: () =>

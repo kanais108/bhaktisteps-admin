@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:timezone/data/latest_all.dart' as tzdata;
+import 'package:timezone/timezone.dart' as tz;
 
 class EventFormDialog extends StatefulWidget {
   final Map<String, dynamic>? event;
@@ -22,6 +24,8 @@ class _EventFormDialogState extends State<EventFormDialog> {
   final descriptionController = TextEditingController();
   final locationController = TextEditingController();
   final posterImageController = TextEditingController();
+  final meetingController=TextEditingController();
+  bool featured=false;
 
   final categories = const [
     'bhakti_vriksha',
@@ -31,6 +35,10 @@ class _EventFormDialogState extends State<EventFormDialog> {
     'festival',
     'youth_program',
     'course',
+    'kirtan',
+    'seva',
+    'retreat',
+    'spiritual_class',
     'other',
   ];
 
@@ -49,11 +57,17 @@ class _EventFormDialogState extends State<EventFormDialog> {
   TimeOfDay? selectedStartTime;
   TimeOfDay? selectedEndTime;
 
+  String recurrence='none';
+  int repeatCount=8;
+  String eventZone='Browser local time';
+  final zones=['Browser local time','Europe/London','Asia/Kolkata','America/New_York','America/Chicago','America/Los_Angeles','Europe/Paris','Australia/Sydney','Asia/Singapore'];
+
   bool get isEditing => widget.event != null;
 
   @override
   void initState() {
     super.initState();
+    tzdata.initializeTimeZones();
 
     final event = widget.event;
 
@@ -62,6 +76,8 @@ class _EventFormDialogState extends State<EventFormDialog> {
     locationController.text = event?['locationName']?.toString() ?? '';
     posterImageController.text = event?['posterImageUrl']?.toString() ?? '';
 
+    meetingController.text=event?['meetingUrl']?.toString()??'';
+    featured=event?['featured']==true;
     selectedTempleId = event?['templeId']?.toString();
     selectedGroupId = event?['groupId']?.toString();
 
@@ -130,6 +146,7 @@ class _EventFormDialogState extends State<EventFormDialog> {
     descriptionController.dispose();
     locationController.dispose();
     posterImageController.dispose();
+    meetingController.dispose();
     super.dispose();
   }
 
@@ -191,6 +208,25 @@ class _EventFormDialogState extends State<EventFormDialog> {
     ).showSnackBar(SnackBar(content: Text(message)));
   }
 
+  DateTime _occurrenceDate(DateTime first,int i){
+    if(recurrence=='monthly'){
+      final month=DateTime(first.year,first.month+i,1);
+      final last=DateTime(month.year,month.month+1,0).day;
+      return DateTime(month.year,month.month,first.day>last?last:first.day);
+    }
+    return DateTime(first.year,first.month,first.day+i*(recurrence=='daily'?1:recurrence=='fortnightly'?14:7));
+  }
+
+  DateTime _inZone(DateTime date,TimeOfDay time){
+    final local=eventZone=='Browser local time'
+      ?_combine(date,time)
+      :tz.TZDateTime(tz.getLocation(eventZone),date.year,date.month,date.day,time.hour,time.minute);
+    if(local.day!=date.day||local.hour!=time.hour||local.minute!=time.minute){
+      throw const FormatException('Time is invalid due to daylight saving. Choose a different time.');
+    }
+    return local.toUtc();
+  }
+
   void submit() {
     final templeId = selectedTempleId?.trim();
     final groupId = selectedGroupId?.trim();
@@ -220,14 +256,29 @@ class _EventFormDialogState extends State<EventFormDialog> {
       return;
     }
 
-    final startsAt = _combine(selectedDate!, selectedStartTime!);
-    final endsAt = _combine(selectedDate!, selectedEndTime!);
+    DateTime startsAt,endsAt;
+    List<Map<String,String>>? occurrences;
+    try{
+      startsAt=_inZone(selectedDate!,selectedStartTime!);
+      endsAt=_inZone(selectedDate!,selectedEndTime!);
+      if(!isEditing&&recurrence!='none'){
+        occurrences=List.generate(repeatCount,(i){
+          final date=_occurrenceDate(selectedDate!,i);
+          return {'startsAt':_inZone(date,selectedStartTime!).toIso8601String(),'endsAt':_inZone(date,selectedEndTime!).toIso8601String()};
+        });
+      }
+    }on FormatException catch(e){_showError(e.message);return;}
 
     if (!endsAt.isAfter(startsAt)) {
       _showError('End time must be after start time.');
       return;
     }
 
+    final meeting=meetingController.text.trim();
+    final uri=Uri.tryParse(meeting);
+    if(meeting.isNotEmpty&&(uri==null||uri.scheme!='https'||uri.host.isEmpty||uri.userInfo.isNotEmpty)){
+      _showError('Enter a valid HTTPS meeting link.');return;
+    }
     Navigator.of(context).pop({
       'templeId': templeId,
       'groupId': groupId == null || groupId.isEmpty ? null : groupId,
@@ -241,6 +292,9 @@ class _EventFormDialogState extends State<EventFormDialog> {
       'attendanceMode': selectedAttendanceMode,
       'isActive': isActive,
       'posterImageUrl': posterImageController.text.trim(),
+      'featured':featured,
+      'meetingUrl':meeting.isEmpty?null:meeting,
+      if(occurrences!=null)'occurrences':occurrences,
     });
   }
 
@@ -337,12 +391,14 @@ class _EventFormDialogState extends State<EventFormDialog> {
                 onChanged: (value) {
                   setState(() {
                     selectedTempleId = value;
+                    selectedGroupId = null;
                   });
                 },
               ),
               const SizedBox(height: 16),
 
               DropdownButtonFormField<String>(
+                key:ValueKey(selectedTempleId),
                 value: selectedGroupId,
                 decoration: inputDecoration('Group (optional)'),
                 items: [
@@ -350,7 +406,7 @@ class _EventFormDialogState extends State<EventFormDialog> {
                     value: null,
                     child: Text('No group'),
                   ),
-                  ...groups.map(
+                  ...groups.where((g)=>g['templeId']?.toString()==selectedTempleId).map(
                     (group) => DropdownMenuItem<String>(
                       value: group['id']?.toString(),
                       child: Text(
@@ -437,7 +493,12 @@ class _EventFormDialogState extends State<EventFormDialog> {
               ),
               const SizedBox(height: 18),
 
+              TextField(controller:meetingController,decoration:inputDecoration('Online meeting HTTPS URL (optional)')),
+              SwitchListTile(title:const Text('Feature on home page'),subtitle:const Text('Visible to authorized members only'),value:featured,onChanged:(v)=>setState(()=>featured=v)),
+              const SizedBox(height:12),
               _sectionTitle('Event Date & Time'),
+              const SizedBox(height:10),
+              DropdownButtonFormField<String>(value:eventZone,decoration:inputDecoration('Programme time zone'),items:zones.map((z)=>DropdownMenuItem(value:z,child:Text(z))).toList(),onChanged:(v){if(v!=null)setState(()=>eventZone=v);}),
               const SizedBox(height: 10),
 
               _pickerField(
@@ -484,6 +545,23 @@ class _EventFormDialogState extends State<EventFormDialog> {
                 onChanged: (v) => setState(() => selectedAttendanceMode = v!),
               ),
 
+              if(!isEditing)...[
+                const SizedBox(height:16),
+                _sectionTitle('Recurring schedule (super administrators only)'),
+                const SizedBox(height:8),
+                DropdownButtonFormField<String>(value:recurrence,decoration:inputDecoration('Repeat'),items:const [
+                  DropdownMenuItem(value:'none',child:Text('Does not repeat')),
+                  DropdownMenuItem(value:'daily',child:Text('Daily')),
+                  DropdownMenuItem(value:'weekly',child:Text('Weekly')),
+                  DropdownMenuItem(value:'fortnightly',child:Text('Every two weeks')),
+                  DropdownMenuItem(value:'monthly',child:Text('Monthly')),
+                ],onChanged:(v){if(v!=null)setState(()=>recurrence=v);}),
+                if(recurrence!='none')...[
+                  const SizedBox(height:8),
+                  DropdownButtonFormField<int>(value:repeatCount,decoration:inputDecoration('Number of occurrences (including first)'),items:[2,4,8,12,16,24,26,52].map((n)=>DropdownMenuItem(value:n,child:Text('$n'))).toList(),onChanged:(v){if(v!=null)setState(()=>repeatCount=v);}),
+                  const Padding(padding:EdgeInsets.symmetric(vertical:8),child:Text('Creates separate events with independent attendance. Monthly dates use the last day when necessary. Occurrences must fall within one year. Choose the temple time zone explicitly.')),
+                ],
+              ],
               if (isEditing) ...[
                 const SizedBox(height: 8),
                 SwitchListTile(
