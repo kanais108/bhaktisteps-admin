@@ -17,6 +17,8 @@ class EventsRepository {
     required String title,
     String? description,
     String? posterImageUrl,
+    bool featured=false,
+    String? meetingUrl,
     String? eventMode,
     String? locationName,
     required String startsAtIso,
@@ -35,6 +37,8 @@ class EventsRepository {
             ? null
             : description?.trim(),
         'posterImageUrl': posterImageUrl,
+        'featured': featured,
+        'meetingUrl': meetingUrl?.trim().isNotEmpty==true?meetingUrl!.trim():null,
         'eventMode': eventMode,
         'locationName': locationName?.trim().isEmpty == true
             ? null
@@ -53,6 +57,8 @@ class EventsRepository {
     String? groupId,
     required String category,
     String? posterImageUrl,
+    bool featured=false,
+    String? meetingUrl,
     required String title,
     String? description,
     String? eventMode,
@@ -69,6 +75,8 @@ class EventsRepository {
         'groupId': groupId?.trim().isEmpty == true ? null : groupId?.trim(),
         'category': category,
         'posterImageUrl': posterImageUrl,
+        'featured': featured,
+        'meetingUrl': meetingUrl?.trim().isNotEmpty==true?meetingUrl!.trim():null,
         'title': title.trim(),
         'description': description?.trim().isEmpty == true
             ? null
@@ -83,6 +91,10 @@ class EventsRepository {
         'isActive': isActive,
       },
     );
+  }
+
+  Future<void> cancelSeries(String seriesId)async{
+    await apiClient.dio.patch('/events/series/$seriesId/cancel');
   }
 
   Future<void> deactivateEvent(String eventId) async {
