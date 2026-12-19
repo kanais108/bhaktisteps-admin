@@ -24,6 +24,8 @@ class _EventFormDialogState extends State<EventFormDialog> {
   final descriptionController = TextEditingController();
   final locationController = TextEditingController();
   final posterImageController = TextEditingController();
+  final meetingController=TextEditingController();
+  bool featured=false;
 
   final categories = const [
     'bhakti_vriksha',
@@ -33,6 +35,10 @@ class _EventFormDialogState extends State<EventFormDialog> {
     'festival',
     'youth_program',
     'course',
+    'kirtan',
+    'seva',
+    'retreat',
+    'spiritual_class',
     'other',
   ];
 
@@ -70,6 +76,8 @@ class _EventFormDialogState extends State<EventFormDialog> {
     locationController.text = event?['locationName']?.toString() ?? '';
     posterImageController.text = event?['posterImageUrl']?.toString() ?? '';
 
+    meetingController.text=event?['meetingUrl']?.toString()??'';
+    featured=event?['featured']==true;
     selectedTempleId = event?['templeId']?.toString();
     selectedGroupId = event?['groupId']?.toString();
 
@@ -138,6 +146,7 @@ class _EventFormDialogState extends State<EventFormDialog> {
     descriptionController.dispose();
     locationController.dispose();
     posterImageController.dispose();
+    meetingController.dispose();
     super.dispose();
   }
 
@@ -265,6 +274,11 @@ class _EventFormDialogState extends State<EventFormDialog> {
       return;
     }
 
+    final meeting=meetingController.text.trim();
+    final uri=Uri.tryParse(meeting);
+    if(meeting.isNotEmpty&&(uri==null||uri.scheme!='https'||uri.host.isEmpty||uri.userInfo.isNotEmpty)){
+      _showError('Enter a valid HTTPS meeting link.');return;
+    }
     Navigator.of(context).pop({
       'templeId': templeId,
       'groupId': groupId == null || groupId.isEmpty ? null : groupId,
@@ -278,6 +292,8 @@ class _EventFormDialogState extends State<EventFormDialog> {
       'attendanceMode': selectedAttendanceMode,
       'isActive': isActive,
       'posterImageUrl': posterImageController.text.trim(),
+      'featured':featured,
+      'meetingUrl':meeting.isEmpty?null:meeting,
       if(occurrences!=null)'occurrences':occurrences,
     });
   }
@@ -382,6 +398,7 @@ class _EventFormDialogState extends State<EventFormDialog> {
               const SizedBox(height: 16),
 
               DropdownButtonFormField<String>(
+                key:ValueKey(selectedTempleId),
                 value: selectedGroupId,
                 decoration: inputDecoration('Group (optional)'),
                 items: [
@@ -476,6 +493,9 @@ class _EventFormDialogState extends State<EventFormDialog> {
               ),
               const SizedBox(height: 18),
 
+              TextField(controller:meetingController,decoration:inputDecoration('Online meeting HTTPS URL (optional)')),
+              SwitchListTile(title:const Text('Feature on home page'),subtitle:const Text('Visible to authorized members only'),value:featured,onChanged:(v)=>setState(()=>featured=v)),
+              const SizedBox(height:12),
               _sectionTitle('Event Date & Time'),
               const SizedBox(height:10),
               DropdownButtonFormField<String>(value:eventZone,decoration:inputDecoration('Programme time zone'),items:zones.map((z)=>DropdownMenuItem(value:z,child:Text(z))).toList(),onChanged:(v){if(v!=null)setState(()=>eventZone=v);}),
