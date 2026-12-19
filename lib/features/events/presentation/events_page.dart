@@ -110,11 +110,12 @@ class _EventsPageState extends State<EventsPage> {
         startsAtIso: result['startsAt']?.toString() ?? '',
         endsAtIso: result['endsAt']?.toString() ?? '',
         attendanceMode: result['attendanceMode']?.toString(),
+        occurrences: (result['occurrences'] as List<Map<String,String>>?),
       );
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Event created successfully')),
+        SnackBar(content: Text(result['occurrences']==null?'Event created successfully':'Recurring occurrences created successfully')),
       );
       await loadEvents();
     } on DioException catch (e) {
