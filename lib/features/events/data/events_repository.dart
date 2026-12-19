@@ -22,9 +22,10 @@ class EventsRepository {
     required String startsAtIso,
     required String endsAtIso,
     String? attendanceMode,
+    List<Map<String,String>>? occurrences,
   }) async {
     await apiClient.dio.post(
-      '/events',
+      occurrences==null?'/events':'/events/series',
       data: {
         'templeId': templeId,
         'groupId': groupId?.trim().isEmpty == true ? null : groupId?.trim(),
@@ -41,6 +42,7 @@ class EventsRepository {
         'startsAt': startsAtIso,
         'endsAt': endsAtIso,
         'attendanceMode': attendanceMode,
+        if(occurrences!=null)'occurrences':occurrences,
       },
     );
   }
